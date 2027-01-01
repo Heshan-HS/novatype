@@ -297,7 +297,7 @@ namespace NovaTypeInstaller
                         if (unKey != null)
                         {
                             unKey.SetValue("DisplayName", "NovaType");
-                            unKey.SetValue("DisplayVersion", "2.0.0");
+                            unKey.SetValue("DisplayVersion", "2.0.1");
                             unKey.SetValue("Publisher", "Novagen");
                             unKey.SetValue("DisplayIcon", targetIco);
                             unKey.SetValue("InstallLocation", _installDir);
@@ -485,7 +485,7 @@ namespace NovaTypeInstaller
                 using (var sep = new Pen(Color.FromArgb(30, 255, 255, 255), 1f))
                     g.DrawLine(sep, 32, 368, LEFT_W - 32, 368);
                 using (var fb = new SolidBrush(Color.FromArgb(148, 197, 255)))
-                    g.DrawString("NOVAGEN  •  VERSION 2.0.0", fVer, fb, new RectangleF(16, 381, LEFT_W - 32, 20), sf);
+                    g.DrawString("NOVAGEN  •  VERSION 2.0.1", fVer, fb, new RectangleF(16, 381, LEFT_W - 32, 20), sf);
             }
         }
 
@@ -589,7 +589,7 @@ namespace NovaTypeInstaller
             DrawCheckbox(g, _rcChkMenu, _optStartMenu, _hoverId == 6, "Add shortcut to Start Menu");
 
             // Crisp Bottom Footer Strip
-            DrawFooterBar(g, "Version 2.0.0  •  < 1 MB disk space");
+            DrawFooterBar(g, "Version 2.0.1  •  < 1 MB disk space");
 
             // Solid Executive Navy CTA Button
             DrawSolidButton(g, _rcPrimary, _hoverId == 7 ? AccentHover : Accent, "Install NovaType", 12.5f);

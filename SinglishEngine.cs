@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace NovaType
 {
@@ -141,6 +142,11 @@ namespace NovaType
         static SinglishEngine()
         {
             SpecialLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // Two-key letters, and the pairs whose key differs after these letters
+            FmLetter["ඟ"] = "`."; FmLetter["ඦ"] = "`P";
+            FmPair["රු"] = "re"; FmPair["රූ"] = "rE";
+            foreach (string c in new[] { "ක", "ග", "ත", "භ", "ශ" }) { FmPair[c + "ු"] = FmLetter[c] + "="; FmPair[c + "ූ"] = FmLetter[c] + "+"; }
+
             foreach (var kv in SpecialWords)
             {
                 if (!SpecialLookup.ContainsKey(kv.Key))
@@ -297,112 +303,94 @@ namespace NovaType
         }
 
         /// <summary>
-        /// Converts Sinhala Unicode to FM Abhaya / Legacy ANSI encoding (for Photoshop, Premiere, CapCut, Illustrator).
+        /// Converts Sinhala Unicode to the key codes of the FM Abhaya fonts (Photoshop, Premiere, CapCut, Illustrator).
+        /// The tables are the same ones the NovaLab website uses. The key table follows the open mapping by akuruAI
+        /// (pandukabhaya), Open-SL and UCSC, all MIT licensed.
         /// </summary>
         public static string UnicodeToFmAbhaya(string text)
         {
             if (string.IsNullOrEmpty(text)) return string.Empty;
-            string s = text;
-
-            // Normalize ZWJ clusters to single-char private-use tokens
-            s = s.Replace("\u0DCA\u200Dර", "\uE001");
-            s = s.Replace("\u0DCA\u200Dය", "\uE002");
-            s = s.Replace("ර\u0DCA\u200D", "\uE001");
-
-            var outSb = new StringBuilder(s.Length * 2);
-            int i = 0;
-            while (i < s.Length)
+            string ready = text.Normalize(NormalizationForm.FormD).Replace("ක්ෂ", "ක" + Join + "ෂ");
+            var sb = new StringBuilder(ready.Length * 2);
+            int last = 0;
+            foreach (Match m in Syllable.Matches(ready))
             {
-                char ch = s[i];
-                if (IsSinhalaConsonant(ch))
+                AppendPlain(sb, ready.Substring(last, m.Index - last));
+                last = m.Index + m.Length;
+
+                string repaya = m.Groups[1].Success ? "_" : "";
+                string[] letters = m.Groups[2].Value.Split(new[] { Join }, StringSplitOptions.None);
+                string front = m.Groups[3].Success ? "f" : "";
+                string signs = m.Groups[4].Value;
+                string body = "", lone = letters[0], hit;
+                if (signs.StartsWith("ෛ", StringComparison.Ordinal)) { front = "ff"; signs = signs.Substring(1); }
+
+                for (int i = 0; i < letters.Length; i++)
                 {
-                    string c = ch.ToString();
-                    int next = i + 1;
-                    string media = "";
-
-                    if (next < s.Length && s[next] == '\uE001')
+                    if (i + 1 < letters.Length && FmLigature.TryGetValue(letters[i] + letters[i + 1], out hit)) { body += hit; lone = null; i++; }
+                    else if (i > 0 && letters[i] == "ය") { body += "H"; lone = null; }
+                    else if (i > 0 && letters[i] == "ර") { body += "%"; lone = null; }
+                    else
                     {
-                        media = "%";
-                        next += 1;
+                        // A join the font has no shape for is written with the plain hal sign
+                        if (i > 0) { body += "a"; lone = null; }
+                        body += FmLetter.TryGetValue(letters[i], out hit) ? hit : letters[i];
                     }
-                    else if (next < s.Length && s[next] == '\uE002')
-                    {
-                        media = "H";
-                        next += 1;
-                    }
-
-                    string mappedC = MapFmConsonant(c);
-                    if (next < s.Length)
-                    {
-                        char mod = s[next];
-                        switch (mod)
-                        {
-                            case 'ෙ': outSb.Append("f").Append(mappedC).Append(media); i = next + 1; continue;
-                            case 'ේ': outSb.Append("f").Append(mappedC).Append(media).Append("a"); i = next + 1; continue;
-                            case 'ෛ': outSb.Append("ff").Append(mappedC).Append(media); i = next + 1; continue;
-                            case 'ො': outSb.Append("f").Append(mappedC).Append(media).Append("d"); i = next + 1; continue;
-                            case 'ෝ': outSb.Append("f").Append(mappedC).Append(media).Append("da"); i = next + 1; continue;
-                            case 'ෞ': outSb.Append("f").Append(mappedC).Append(media).Append("!"); i = next + 1; continue;
-                            case 'ා': outSb.Append(mappedC).Append(media).Append("d"); i = next + 1; continue;
-                            case 'ැ': outSb.Append(mappedC).Append(media).Append("e"); i = next + 1; continue;
-                            case 'ෑ': outSb.Append(mappedC).Append(media).Append("E"); i = next + 1; continue;
-                            case 'ි': outSb.Append(mappedC).Append(media).Append("s"); i = next + 1; continue;
-                            case 'ී': outSb.Append(mappedC).Append(media).Append("S"); i = next + 1; continue;
-                            case 'ු': outSb.Append(mappedC).Append(media).Append("q"); i = next + 1; continue;
-                            case 'ූ': outSb.Append(mappedC).Append(media).Append("Q"); i = next + 1; continue;
-                            case 'ෘ': outSb.Append(mappedC).Append(media).Append("D"); i = next + 1; continue;
-                            case 'ෲ': outSb.Append(mappedC).Append(media).Append("DD"); i = next + 1; continue;
-                            case '්': outSb.Append(mappedC).Append(media).Append("a"); i = next + 1; continue;
-                        }
-                    }
-                    outSb.Append(mappedC).Append(media);
-                    i = next;
-                    continue;
                 }
 
-                outSb.Append(MapFmVowelOrSign(ch));
-                i++;
+                string first = signs.Length > 0 ? signs.Substring(0, 1) : "";
+                sb.Append(front);
+                if (first != "" && lone != null && repaya == "" && FmPair.TryGetValue(lone + first, out hit)) sb.Append(hit);
+                else sb.Append(body).Append(repaya).Append(FmSign.TryGetValue(first, out hit) ? hit : first);
+                for (int i = 1; i < signs.Length; i++) sb.Append(FmSign.TryGetValue(signs.Substring(i, 1), out hit) ? hit : signs.Substring(i, 1));
             }
-
-            return outSb.ToString();
+            AppendPlain(sb, ready.Substring(last));
+            return sb.ToString();
         }
 
-        private static bool IsSinhalaConsonant(char ch)
+        /// <summary>The FM key that prints a punctuation mark, or null when the mark needs no change.</summary>
+        public static string FmPunctuation(char mark)
         {
-            return ch >= '\u0D9A' && ch <= '\u0DC6';
+            string code;
+            return FmMark.TryGetValue(mark.ToString(), out code) ? code : null;
         }
 
-        private static string MapFmConsonant(string c)
+        private static void AppendPlain(StringBuilder sb, string s)
         {
-            switch (c)
+            foreach (char ch in s)
             {
-                case "ක": return "l"; case "ඛ": return "L"; case "ග": return "."; case "ඝ": return ">"; case "ඞ": return "X";
-                case "ඟ": return "Õ"; case "ච": return "p"; case "ඡ": return "P"; case "ජ": return "c"; case "ඣ": return "C";
-                case "ඤ": return "["; case "ඥ": return "{"; case "ඦ": return "Ì"; case "ට": return "g"; case "ඨ": return "G";
-                case "ඩ": return "v"; case "ඪ": return "V"; case "ණ": return "K"; case "ඬ": return "Ë"; case "ත": return ";";
-                case "ථ": return ":"; case "ද": return "o"; case "ධ": return "O"; case "න": return "k"; case "ඳ": return "|";
-                case "ප": return "m"; case "ඵ": return "M"; case "බ": return "n"; case "භ": return "N"; case "ම": return "u";
-                case "ඹ": return "U"; case "ය": return "h"; case "ර": return "r"; case "ල": return ","; case "ළ": return "<";
-                case "ව": return "j"; case "ශ": return "Y"; case "ෂ": return "I"; case "ස": return "i"; case "හ": return "y";
-                case "ෆ": return "*";
-                default: return c;
+                string c = ch.ToString(), hit;
+                if (FmVowel.TryGetValue(c, out hit) || FmMark.TryGetValue(c, out hit) || FmSign.TryGetValue(c, out hit)) sb.Append(hit);
+                else if (ch != '\u200D' && ch != '\u200C') sb.Append(ch);
             }
         }
 
-        private static string MapFmVowelOrSign(char ch)
+        private const string Join = "\u0DCA\u200D";
+        private static readonly Regex Syllable = new Regex(
+            "(ර\u0DCA\u200D(?=[\u0D9A-\u0DC6]))?([\u0D9A-\u0DC6](?:\u0DCA\u200D[\u0D9A-\u0DC6])*)(\u0DD9)?([\u0DCA\u0DCF-\u0DF3]*)",
+            RegexOptions.CultureInvariant);
+
+        private static readonly Dictionary<string, string> FmLetter = KeyFirst("lක Lඛ .ග >ඝ Xඞ Õඟ pච Pඡ cජ ®ඣ [ඤ {ඥ gට Gඨ vඩ Vඪ Kණ ~ඬ ;ත :ථ oද Oධ kන |ඳ mප Mඵ nබ Nභ uම Uඹ hය rර ,ල jව Yශ Iෂ iස yහ <ළ *ෆ");
+        /// <summary>One key that prints a letter together with its sign.</summary>
+        private static readonly Dictionary<string, string> FmPair = KeyFirst("¢ඳි £ඳී §දී ¨ලු ªඳූ ¯ඣි °ඣී Àඨි Áඨී Âඡී Äඛ් Åඛි Æලූ Çඛී Èදි Éච් Êජ් Íරී Îඪි Ðඪී Ñචි Òථී Óථි Ôජී Öචී Ùඞ් Úඵී Üට් Ýඵි ßරි àටී áටි âඩ් ãඞී äඩි åඬ් çඬි èධ් éඬී êධි ëධී ìබි íබ් îබී ïම් ðජි ñමි òඹ් óමී ôඹි õව් öඹී ÷ඳු ùවී úවි ûඤු üඤූ ýඡි þඡ් ÿදු Œණී ‚ණි ¿ළු ¾ර් ?රෑ /රැ");
+        private static readonly Dictionary<string, string> FmVowel = Table("අ", "w", "ආ", "wd", "ඇ", "we", "ඈ", "wE", "ඉ", "b", "ඊ", "B", "උ", "W", "ඌ", "W!", "ඍ", "R", "ඎ", "RD", "ඏ", "Ì", "ඐ", "Ï", "එ", "t", "ඒ", "ta", "ඓ", "ft", "ඔ", "T", "ඕ", "´", "ඖ", "T!", "ං", "x", "ඃ", "#");
+        private static readonly Dictionary<string, string> FmSign = Table("ා", "d", "ැ", "e", "ෑ", "E", "ි", "s", "ී", "S", "ු", "q", "ූ", "Q", "ෘ", "D", "ෲ", "DD", "ෟ", "!", "්", "a");
+        private static readonly Dictionary<string, string> FmLigature = Table("කෂ", "CI", "තථ", "†", "තව", "…", "නද", "‡", "නධ", "JO", "දව", "„", "දධ", "Š", "ටඨ", "`G", "දර", "ø");
+        private static readonly Dictionary<string, string> FmMark = Table(".", "'", ",", "\"", "/", "$", ")", "&", ":", "(", "*", ")", "?", "@", "%", "]", "(", "^", "=", "}", ";", "¦", "!", "æ", "+", "¬", "×", "«", "•", "¡", "–", "¤", "’", "Z", "‘", "z", "{", "™", "}", "š", "“", "˜", "”", "—", "'", "Z", "\"", "—");
+
+        /// <summary>"lක" means the key l prints ක.</summary>
+        private static Dictionary<string, string> KeyFirst(string list)
         {
-            switch (ch)
-            {
-                case 'අ': return "w"; case 'ආ': return "wd"; case 'ඇ': return "we"; case 'ඈ': return "wE";
-                case 'ඉ': return "b"; case 'ඊ': return "B"; case 'උ': return "W"; case 'ඌ': return "W!";
-                case 'ඍ': return "R"; case 'ඎ': return "RR"; case 'එ': return "t"; case 'ඒ': return "ta";
-                case 'ඓ': return "ft"; case 'ඔ': return "T"; case 'ඕ': return "Ta"; case 'ඖ': return "T!";
-                case 'ං': return "x"; case 'ඃ': return "#";
-                case 'ා': return "d"; case 'ැ': return "e"; case 'ෑ': return "E";
-                case 'ි': return "s"; case 'ී': return "S"; case 'ු': return "q"; case 'ූ': return "Q";
-                case '්': return "a";
-                default: return ch.ToString();
-            }
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string p in list.Split(' ')) d[p.Substring(1).Normalize(NormalizationForm.FormD)] = p.Substring(0, 1);
+            return d;
+        }
+
+        private static Dictionary<string, string> Table(params string[] pairs)
+        {
+            var d = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < pairs.Length; i += 2) d[pairs[i]] = pairs[i + 1];
+            return d;
         }
     }
 }

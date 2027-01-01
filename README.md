@@ -32,6 +32,8 @@ Output installer is written to `dist\NovaType-Setup.exe`.
 - `NovaTypeApp.cs` — Floating layered pill UI, edge dock tab, tray menu, startup toggle
 - `KeyboardHook.cs` — Low-level keyboard & mouse hooks (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`) and `SendInput` injection
 - `SinglishEngine.cs` — High-accuracy Singlish → Sinhala Unicode & FM Abhaya transliteration engine
+- `Typist.cs` — Decides what each key does to the current word (no Windows hooks, so it can be tested)
+- `Tests/Run-Tests.bat` — Builds and runs the typing tests. It presses no real keys
 - `NovaTypeInstaller.cs` — Custom executive installer & uninstaller UI
 - `GenAssets.cs` / `novatype.ico` / `wizard_*.bmp` — Icon & installer branding assets
 - `NovaType-Setup.iss` — Legacy Inno Setup script (kept for reference)

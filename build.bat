@@ -8,7 +8,7 @@ set ICON_FLAG=
 if exist "%~dp0novatype.ico" set ICON_FLAG=/win32icon:"%~dp0novatype.ico"
 %CSC% /nologo /target:winexe /optimize+ %ICON_FLAG% /out:"%~dp0NovaType.exe" ^
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
-  "%~dp0SinglishEngine.cs" "%~dp0KeyboardHook.cs" "%~dp0NovaTypeApp.cs"
+  "%~dp0SinglishEngine.cs" "%~dp0Typist.cs" "%~dp0KeyboardHook.cs" "%~dp0NovaTypeApp.cs"
 if %ERRORLEVEL% NEQ 0 (
   echo BUILD FAILED!
   exit /b %ERRORLEVEL%

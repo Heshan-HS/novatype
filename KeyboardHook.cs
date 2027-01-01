@@ -95,16 +95,27 @@ namespace NovaType
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetKeyboardLayout(uint threadId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int ToUnicodeEx(uint vk, uint scan, byte[] keyState, [Out] StringBuilder buffer, int size, uint flags, IntPtr layout);
+
         private IntPtr _kbHookId = IntPtr.Zero;
         private IntPtr _mouseHookId = IntPtr.Zero;
         private readonly HookProc _kbProc;
         private readonly HookProc _mouseProc;
 
-        private readonly StringBuilder _buffer = new StringBuilder();
-        private string _lastOutput = string.Empty;
+        private readonly Typist _typist = new Typist();
 
         public bool Enabled { get; set; }
-        public OutputMode Mode { get; set; }
+        public OutputMode Mode { get { return _typist.Mode; } set { _typist.Mode = value; } }
 
         public event Action StateChanged;
 
@@ -130,8 +141,7 @@ namespace NovaType
 
         public void ResetBuffer()
         {
-            _buffer.Clear();
-            _lastOutput = string.Empty;
+            _typist.Reset();
         }
 
         private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -197,94 +207,46 @@ namespace NovaType
 
                 Keys key = (Keys)kb.vkCode;
 
-                // Handle Backspace inside active word
-                if (key == Keys.Back)
+                bool caps = (GetKeyState(0x14) & 0x0001) != 0;
+                char mark = Mode == OutputMode.FmAbhaya ? CharFor(kb.vkCode, kb.scanCode, shift) : '\0';
+                int back;
+                string text;
+                if (_typist.Press(key, shift, caps, mark, out back, out text))
                 {
-                    if (_buffer.Length > 0)
-                    {
-                        _buffer.Length -= 1;
-                        ApplyReplacement(SinglishEngine.Convert(_buffer.ToString(), Mode));
-                        return (IntPtr)1;
-                    }
-                    return CallNextHookEx(_kbHookId, nCode, wParam, lParam);
-                }
-
-                // Letters A-Z plus UCSC vowel modifier keys: backslash (\) and apostrophe (')
-                if ((key >= Keys.A && key <= Keys.Z) || (!shift && (key == Keys.Oem5 || key == Keys.OemQuotes)))
-                {
-                    char ch;
-                    if (key == Keys.Oem5)
-                    {
-                        ch = '\\';
-                    }
-                    else if (key == Keys.OemQuotes)
-                    {
-                        ch = '\'';
-                    }
-                    else
-                    {
-                        bool caps = (GetKeyState(0x14) & 0x0001) != 0;
-                        bool upper = shift ^ caps;
-                        ch = (char)((upper ? 'A' : 'a') + (key - Keys.A));
-                    }
-                    _buffer.Append(ch);
-                    ApplyReplacement(SinglishEngine.Convert(_buffer.ToString(), Mode));
+                    Send(back, text);
                     return (IntPtr)1;
-                }
-
-                // Boundary keys reset buffer and pass through
-                if (key == Keys.Space || key == Keys.Return || key == Keys.Tab ||
-                    key == Keys.Escape || key == Keys.Left || key == Keys.Right ||
-                    key == Keys.Up || key == Keys.Down || key == Keys.Home ||
-                    key == Keys.End || key == Keys.PageUp || key == Keys.PageDown ||
-                    key == Keys.Delete || key == Keys.OemPeriod || key == Keys.Oemcomma ||
-                    key == Keys.OemQuestion || key == Keys.OemSemicolon ||
-                    (key >= Keys.D0 && key <= Keys.D9))
-                {
-                    ResetBuffer();
-                    return CallNextHookEx(_kbHookId, nCode, wParam, lParam);
                 }
             }
             return CallNextHookEx(_kbHookId, nCode, wParam, lParam);
         }
 
-        private void ApplyReplacement(string newOutput)
+        /// <summary>The character a key prints in the window being typed in, on that window's keyboard layout.</summary>
+        public static char CharFor(uint vk, uint scan, bool shift)
         {
-            string oldOut = _lastOutput ?? string.Empty;
-            int prefixLen = 0;
-            int maxPref = Math.Min(oldOut.Length, newOutput.Length);
-            while (prefixLen < maxPref && oldOut[prefixLen] == newOutput[prefixLen])
-            {
-                prefixLen++;
-            }
+            uint pid;
+            IntPtr layout = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), out pid));
+            var keys = new byte[256];
+            if (shift) keys[0x10] = 0x80;
+            var sb = new StringBuilder(8);
+            // Flag 4 leaves the keyboard state alone, so accents typed by the user are not disturbed
+            return ToUnicodeEx(vk, scan, keys, sb, sb.Capacity, 4, layout) == 1 ? sb[0] : '\0';
+        }
 
-            // Avoid splitting a UTF-16 surrogate pair or ZWJ sequence mid-way
-            int backspaces = oldOut.Length - prefixLen;
-            string toType = newOutput.Substring(prefixLen);
-
-            if (backspaces == 0 && toType.Length == 0)
-                return;
-
-            var inputs = new List<INPUT>(backspaces * 2 + toType.Length * 2);
-
+        private static void Send(int backspaces, string text)
+        {
+            if (backspaces == 0 && text.Length == 0) return;
+            var inputs = new List<INPUT>((backspaces + text.Length) * 2);
             for (int i = 0; i < backspaces; i++)
             {
                 inputs.Add(CreateVkInput(VK_BACK, false));
                 inputs.Add(CreateVkInput(VK_BACK, true));
             }
-
-            foreach (char ch in toType)
+            foreach (char ch in text)
             {
                 inputs.Add(CreateUnicodeInput(ch, false));
                 inputs.Add(CreateUnicodeInput(ch, true));
             }
-
-            if (inputs.Count > 0)
-            {
-                SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(INPUT)));
-            }
-
-            _lastOutput = newOutput;
+            SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(INPUT)));
         }
 
         private static INPUT CreateVkInput(ushort vk, bool keyUp)
