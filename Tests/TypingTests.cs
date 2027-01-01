@@ -9,7 +9,7 @@ public static class TypingTests
 {
     private static int _run, _bad;
 
-    private static void Check(string name, string got, string want)
+    public static void Check(string name, string got, string want)
     {
         _run++;
         if (got == want) return;
@@ -94,6 +94,8 @@ public static class TypingTests
         }) Check("FM codes " + p[0], SinglishEngine.UnicodeToFmAbhaya(p[0]), p[1]);
 
         Check("layout letter", KeyboardHook.CharFor((uint)Keys.Space, 0x39, false).ToString(), " ");
+
+        RemovalTests.Run();
 
         Console.WriteLine((_run - _bad) + " of " + _run + " passed");
         return _bad == 0 ? 0 : 1;

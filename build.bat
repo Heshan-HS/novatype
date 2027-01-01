@@ -21,7 +21,7 @@ if exist "%~dp0NovaTypeInstaller.cs" (
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Microsoft.CSharp.dll ^
     /resource:"%~dp0NovaType.exe",NovaType.exe ^
     /resource:"%~dp0novatype.ico",novatype.ico ^
-    "%~dp0NovaTypeInstaller.cs"
+    "%~dp0NovaTypeInstaller.cs" "%~dp0Removal.cs"
   if %ERRORLEVEL% NEQ 0 (
     echo INSTALLER BUILD FAILED!
     exit /b %ERRORLEVEL%

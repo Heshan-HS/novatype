@@ -1,5 +1,5 @@
 #define MyAppName "NovaType"
-#define MyAppVersion "2.0.1"
+#define MyAppVersion "2.0.2"
 #define MyAppPublisher "Novagen"
 #define MyAppURL "https://novagenvpn.com"
 #define MyAppExeName "NovaType.exe"
@@ -27,7 +27,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 CloseApplications=yes
 AppMutex=NovaType_SingleInstance_Mutex
-VersionInfoVersion=2.0.1.0
+VersionInfoVersion=2.0.2.0
 VersionInfoProductName=NovaType Sinhala Singlish Engine
 VersionInfoCompany=Novagen
 

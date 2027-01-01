@@ -254,9 +254,9 @@ namespace NovaTypeInstaller
 
                     UpdateStatus(44, "Extracting NovaType engine files...");
                     Directory.CreateDirectory(_installDir);
-                    string targetExe = Path.Combine(_installDir, "NovaType.exe");
-                    string targetIco = Path.Combine(_installDir, "novatype.ico");
-                    string selfCopy = Path.Combine(_installDir, "Uninstall-NovaType.exe");
+                    string targetExe = Path.Combine(_installDir, Removal.App);
+                    string targetIco = Path.Combine(_installDir, Removal.Icon);
+                    string selfCopy = Path.Combine(_installDir, Removal.Uninstaller);
 
                     ExtractResource("NovaType.exe", targetExe);
                     ExtractResource("novatype.ico", targetIco);
@@ -297,7 +297,7 @@ namespace NovaTypeInstaller
                         if (unKey != null)
                         {
                             unKey.SetValue("DisplayName", "NovaType");
-                            unKey.SetValue("DisplayVersion", "2.0.1");
+                            unKey.SetValue("DisplayVersion", "2.0.2");
                             unKey.SetValue("Publisher", "Novagen");
                             unKey.SetValue("DisplayIcon", targetIco);
                             unKey.SetValue("InstallLocation", _installDir);
@@ -485,7 +485,7 @@ namespace NovaTypeInstaller
                 using (var sep = new Pen(Color.FromArgb(30, 255, 255, 255), 1f))
                     g.DrawLine(sep, 32, 368, LEFT_W - 32, 368);
                 using (var fb = new SolidBrush(Color.FromArgb(148, 197, 255)))
-                    g.DrawString("NOVAGEN  •  VERSION 2.0.1", fVer, fb, new RectangleF(16, 381, LEFT_W - 32, 20), sf);
+                    g.DrawString("NOVAGEN  •  VERSION 2.0.2", fVer, fb, new RectangleF(16, 381, LEFT_W - 32, 20), sf);
             }
         }
 
@@ -589,7 +589,7 @@ namespace NovaTypeInstaller
             DrawCheckbox(g, _rcChkMenu, _optStartMenu, _hoverId == 6, "Add shortcut to Start Menu");
 
             // Crisp Bottom Footer Strip
-            DrawFooterBar(g, "Version 2.0.1  •  < 1 MB disk space");
+            DrawFooterBar(g, "Version 2.0.2  •  < 1 MB disk space");
 
             // Solid Executive Navy CTA Button
             DrawSolidButton(g, _rcPrimary, _hoverId == 7 ? AccentHover : Accent, "Install NovaType", 12.5f);
@@ -835,31 +835,31 @@ namespace NovaTypeInstaller
                 foreach (var proc in Process.GetProcessesByName("NovaType"))
                     try { proc.Kill(); proc.WaitForExit(2000); } catch { }
 
-                // 2. Remove Desktop & Start Menu shortcuts
+                // 2. Remove NovaType's own files. This comes before the registry, so a failure can be tried again
+                //    from Installed apps
+                dir = Path.GetFullPath(dir);
+                bool othersLeft = Removal.DeleteFiles(dir);
+
+                // 3. Remove Desktop & Start Menu shortcuts
                 string desk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "NovaType.lnk");
                 string sm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "NovaType.lnk");
                 if (File.Exists(desk)) File.Delete(desk);
                 if (File.Exists(sm)) File.Delete(sm);
 
-                // 3. Remove Startup & Installed Apps registry entries
+                // 4. Remove Startup & Installed Apps registry entries
                 using (var rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                     if (rk != null) rk.DeleteValue("NovaType", false);
                 Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\NovaType", false);
 
-                // 4. Safely remove install directory after uninstaller exits
-                string safeDir = dir.TrimEnd('\\');
-                if (Directory.Exists(safeDir) && safeDir.IndexOf("NovaType", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    Process.Start(new ProcessStartInfo("cmd.exe",
-                        "/c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + safeDir + "\"")
-                    {
-                        WindowStyle = ProcessWindowStyle.Hidden,
-                        CreateNoWindow = true
-                    });
-                }
-
                 if (!quiet)
-                    MessageBox.Show("NovaType has been cleanly uninstalled.", "NovaType", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(
+                        othersLeft
+                            ? "NovaType has been uninstalled.\n\nThis folder also holds files that are not part of NovaType, so it was kept:\n" + dir
+                            : "NovaType has been cleanly uninstalled.",
+                        "NovaType", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                // 5. Last, because this program stays open while the message is on screen
+                Removal.DeleteUninstallerAfterExit(dir);
             }
             catch (Exception ex)
             {
